@@ -26,16 +26,10 @@ class Logger:
         self.logger.setLevel(level)
 
     def info(self, color, type, message):
-        self.logger.info(
-            color + "[%-8s] %-2s %s" % (type, "OK", message) + Style.RESET_ALL
-        )
+        pass
 
     def error(self, type, message):
-        self.logger.error(
-            Fore.RED
-            + "[%-8s] %-4s %s" % (type, "FAIL", message)
-            + Style.RESET_ALL
-        )
+        pass
 
 
 logger = Logger(__name__)
