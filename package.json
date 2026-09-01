@@ -1,0 +1,63 @@
+{
+  "name": "toapi",
+  "version": "2.2.4",
+  "description": "Every web site provides APIs.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Elliot Gao <gaojiuli@gmail.com>",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./htmlparsing": "./src/htmlparsing.js",
+    "./parse": "./src/parse.js",
+    "./htmlfetcher": "./src/htmlfetcher.js",
+    "./cli": "./src/cli.js"
+  },
+  "bin": {
+    "toapi": "./bin/toapi.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "test": "node --test",
+    "example": "node examples/hackernews_page.js"
+  },
+  "homepage": "https://github.com/gaojiuli/toapi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gaojiuli/toapi.git"
+  },
+  "keywords": [
+    "api",
+    "scraping",
+    "html",
+    "parsing",
+    "express"
+  ],
+  "dependencies": {
+    "chardet": "^2.0.0",
+    "cheerio": "^1.0.0",
+    "commander": "^12.1.0",
+    "express": "^5.1.0",
+    "iconv-lite": "^0.6.3",
+    "turndown": "^7.2.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.1"
+  },
+  "peerDependencies": {
+    "selenium-webdriver": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "selenium-webdriver": {
+      "optional": true
+    }
+  }
+}

@@ -1,96 +1,191 @@
 # Toapi
 
-[![Build](https://travis-ci.org/gaojiuli/toapi.svg?branch=master)](https://travis-ci.org/gaojiuli/toapi)
-[![Coverage](https://codecov.io/gh/gaojiuli/toapi/branch/master/graph/badge.svg)](https://codecov.io/gh/gaojiuli/toapi)
-[![Python](https://img.shields.io/pypi/pyversions/toapi.svg)](https://pypi.python.org/pypi/toapi/)
-[![Version](https://img.shields.io/pypi/v/toapi.svg)](https://pypi.python.org/pypi/toapi/)
-[![License](https://img.shields.io/pypi/l/toapi.svg)](https://pypi.python.org/pypi/toapi/)
+> Every web site provides APIs.
 
-## Overview
+A JavaScript port of [toapi](https://github.com/gaojiuli/toapi). Point it at a
+web page, declare the fields you want with CSS selectors, and get JSON back
+over HTTP.
 
-Toapi give you the ability to make every web site provides APIs.
+## Install
 
-- v1.0.0 Documentation: [http://www.toapi.org](http://www.toapi.org)
-- Awesome: [https://github.com/toapi/awesome-toapi](https://github.com/toapi/awesome-toapi)
-- Organization: [https://github.com/toapi](https://github.com/toapi)
-
-## Features
-
-- Automatic converting HTML web site to API service.
-- Automatic caching every page of source site.
-- Automatic caching every request.
-- Support merging multiple web sites into one API service. 
-
-## Get Started
-
-### Installation
-
-```text
-$ pip install toapi
+```bash
+npm install toapi
 ```
 
-### Usage
+Node 18.17 or newer. Fetching through a headless browser additionally needs
+`npm install selenium-webdriver` and a geckodriver binary.
 
-create `app.py` and copy the code:
+## Quickstart
 
-```python
-from flask import request
-from htmlparsing import Attr, Text
-from toapi import Api, Item
+```js
+import { Api, Item } from "toapi";
+import { Attr, Text } from "toapi/htmlparsing";
 
-api = Api()
+const api = new Api();
 
+class Post extends Item {
+  static title = new Text(".titleline > a");
+  static url = new Attr(".titleline > a", "href");
+}
 
-@api.site('https://news.ycombinator.com')
-@api.list('.athing')
-@api.route('/posts?page={page}', '/news?p={page}')
-@api.route('/posts', '/news?p=1')
-class Post(Item):
-    url = Attr('.storylink', 'href')
-    title = Text('.storylink')
+api.route("/posts", "/news?p=1")(Post);
+api.list(".athing")(Post);
+api.site("https://news.ycombinator.com")(Post);
 
-
-@api.site('https://news.ycombinator.com')
-@api.route('/posts?page={page}', '/news?p={page}')
-@api.route('/posts', '/news?p=1')
-class Page(Item):
-    next_page = Attr('.morelink', 'href')
-
-    def clean_next_page(self, value):
-        return api.convert_string('/' + value, '/news?p={page}', request.host_url.strip('/') + '/posts?page={page}')
-
-
-api.run(debug=True, host='0.0.0.0', port=5000)
+api.run({ host: "127.0.0.1", port: 5000 });
 ```
 
-run `python app.py`
-
-then open your browser and visit `http://127.0.0.1:5000/posts?page=1` 
-
-you will get the result like:
+```bash
+curl http://127.0.0.1:5000/posts
+```
 
 ```json
-{
-  "Page": {
-    "next_page": "http://127.0.0.1:5000/posts?page=2"
-  }, 
-  "Post": [
-    {
-      "title": "Mathematicians Crack the Cursed Curve", 
-      "url": "https://www.quantamagazine.org/mathematicians-crack-the-cursed-curve-20171207/"
-    }, 
-    {
-      "title": "Stuffing a Tesla Drivetrain into a 1981 Honda Accord", 
-      "url": "https://jalopnik.com/this-glorious-madman-stuffed-a-p85-tesla-drivetrain-int-1823461909"
-    }
-  ]
+{"Post": [{"title": "...", "url": "..."}, ...]}
+```
+
+## Decorators become function calls
+
+Python stacks decorators on the class; JS has no equivalent for classes, so
+each one is a function you apply to the class. These two are the same program:
+
+```python
+@api.site("https://news.ycombinator.com")
+@api.list(".athing")
+@api.route("/posts", "/news?p=1")
+class Post(Item):
+    title = Text(".titleline > a")
+```
+
+```js
+class Post extends Item {
+  static title = new Text(".titleline > a");
+}
+
+api.route("/posts", "/news?p=1")(Post);
+api.list(".athing")(Post);
+api.site("https://news.ycombinator.com")(Post);
+```
+
+Python applies decorators bottom-up, so the call order above matches the
+example above it. Order only matters between two `route` calls, which decide
+the order Items are tried in.
+
+Each returns the class, so they also compose directly:
+
+```js
+api.site("https://news.ycombinator.com")(api.list(".athing")(api.route("/posts", "/news?p=1")(Post)));
+```
+
+## Item
+
+Fields are `static` properties holding a selector. Anything that is not a
+selector stays an ordinary property or method.
+
+```js
+import { Attr, Text } from "toapi/htmlparsing";
+
+class Post extends Item {
+  static title = new Text(".titleline > a");
+  static url = new Attr(".titleline > a", "href");
 }
 ```
 
+Without `api.list(...)` an Item is a *detail*: one object per page. With it,
+one object per element matching the selector.
 
-## Contributing
+To transform a value, add a `clean_<field>` method. It receives the parsed
+value and returns the replacement, and runs on every entry of a list item:
 
-Write code and test code and pull request.
+```js
+class Page extends Item {
+  static next_page = new Attr(".morelink", "href");
 
+  clean_next_page(value) {
+    return `/posts?${value.split("?", 2)[1]}`;
+  }
+}
+```
 
+Several Items can share a route; their results merge into one response, keyed
+by class name.
 
+## Selectors
+
+`toapi/htmlparsing` is a port of the `htmlparsing` package and exports
+`Text`, `Attr`, `HTML`, `Markdown` and `Parse`. Selectors are plain CSS.
+
+| Selector | Result |
+| --- | --- |
+| `new Text(css)` | text content of the first match |
+| `new Attr(css, name)` | the `name` attribute of the first match |
+| `new HTML(css)` | markup of the first match, its own tag included |
+| `new Markdown(css)` | first match converted to Markdown |
+| `new Parse(css, template, many)` | values read out of the markup with a `parse` template |
+
+A selector that matches nothing throws, which surfaces as a 500 from the
+handler — the same failure the Python version produces.
+
+## Api
+
+```js
+new Api(site = "", browser = null)
+```
+
+- **`site`** — default base URL placed in front of every Item's source path.
+- **`browser`** — path to a geckodriver binary. Pages are then fetched through
+  headless Firefox instead of plain HTTP, for sites that need JavaScript.
+
+| Method | Purpose |
+| --- | --- |
+| `api.route(apiPath, sourcePath)` | maps a path on your API to one on the source site; `{name}` placeholders pass through both ways |
+| `api.list(selector)` | one result entry per element matching `selector` |
+| `api.site(url)` | source website for the Item |
+| `api.run(options)` | starts the server, returns it |
+| `api.fetch(url)` | fetches and caches a page, returns HTML |
+| `api.parseUrl(apiPath)` | resolves an API path to its merged result |
+| `api.convertString(str, from, to)` | rewrites a path from one template to another |
+
+`api.app` is a plain Express app, so it can be mounted or wrapped like any
+other.
+
+## Caching
+
+Two in-memory caches fill automatically and live for the lifetime of the
+process:
+
+- `api._storage` — raw HTML, keyed by source URL.
+- `api._cache` — parsed results, keyed by API path.
+
+## CLI
+
+```bash
+npx toapi --help
+```
+
+## Differences from the Python original
+
+| | Python | JavaScript |
+| --- | --- | --- |
+| Server | Flask | Express |
+| HTML parsing | lxml + cssselect | cheerio |
+| Decorators | `@api.route(...)` | `api.route(...)(Item)` |
+| Item fields | class attributes | `static` class fields |
+| `api.run` | `run(host, port, **options)` | `run({ host, port, ...options })`, returns the server |
+| `api.fetch` / `api.parseUrl` | blocking | `async` |
+| Failure in `run` | raises `SystemExit` | throws the exported `SystemExit` |
+| `Element.xpath` | supported | throws; cheerio has no XPath engine |
+| 404 body for `/` | Werkzeug's error page | Express' error page |
+
+Per-module notes on the smaller deviations are at the top of each file in
+`src/`.
+
+The last row is the one behavioural difference that could not be removed. The
+catch-all route does not match `/` in either implementation, so the response
+comes from the framework rather than from `toapi`, and both return 404 with
+their own error page. Everything `toapi` itself emits — status, content type,
+and body bytes, including how non-ASCII is escaped and how keys are ordered —
+was compared against the Python original request by request and agrees exactly.
+
+## License
+
+MIT

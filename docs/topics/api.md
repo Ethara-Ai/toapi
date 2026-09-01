@@ -1,90 +1,110 @@
-Api is the whole program entrance which connects items, cache, storage, 
-handles the request from user and fetches html from source sites. For 
-example:
+# Api
 
-```python
-from toapi import XPath, Item, Api
+`Api` is the entry point. It owns the Express app, the cache, and the registry
+of routes.
 
-api = Api(base_url='https://news.ycombinator.com')
+```js
+import { Api } from "toapi";
 
-
-class Post(Item):
-    url = XPath('//a[@class="storylink"]/@href')
-    title = XPath('//a[@class="storylink"]/text()')
-
-    class Meta:
-        source = XPath('//tr[@class="athing"]')
-        route = '/'
-
-
-api.register(Post)
-api.serve()
+const api = new Api();
 ```
 
-## Arguments
+## Constructor
 
-### `base_url`
+```js
+new Api(site = "", browser = null)
+```
 
-The argument `base_url` is hostname of source web site. `default = None`
+- **`site`** — a default base URL prefix appended in front of every Item's
+  source path. Most users leave this blank and put the site on the Item with
+  `api.site(...)`.
+- **`browser`** — path to a headless-browser driver (e.g. `geckodriver`).
+  When set, pages are fetched through the browser instead of plain HTTP.
+  Useful for JavaScript-heavy sites.
 
-### `settings`
+## Decorator functions
 
-The argument `settings` is the global configuration of the whole app. `default = None` means use default settings.
+In Python these are decorators stacked on an `Item` class. JavaScript has no
+class decorators, so each one is a function you apply to the class. They
+declare *what* to scrape, *where* it lives, and *which URLs* expose it.
 
----
+Python applies a decorator stack bottom-up, so a stack reads as a sequence of
+calls in the same bottom-to-top order:
 
-## Methods
+```js
+// @api.site(...)      -> applied last
+// @api.list(...)
+// @api.route(...)     -> applied first
+api.route("/posts", "/news")(Post);
+api.list(".athing")(Post);
+api.site("https://news.ycombinator.com")(Post);
+```
 
-### .register(self, item)
+Each returns the class, so they also compose directly:
 
-Register an item so that we could parse it.
+```js
+api.site("https://news.ycombinator.com")(api.list(".athing")(api.route("/posts", "/news")(Post)));
+```
 
+### `api.site(url)`
 
-### .serve(self, ip='127.0.0.1', port=5000, **options)
+Sets the source website for an Item.
 
-Start to serve.
+```js
+api.site("https://news.ycombinator.com")(Post);
+```
 
+### `api.list(selector)`
 
-### .parse(self, path, params=None, **kwargs)
+Marks the Item as a *list item* — the parser will return one entry per
+element matched by `selector` on the source page.
 
-Parse items if the path is defined in registered items.
+```js
+api.list(".athing")(Post);
+```
 
+Without `api.list`, the Item is a *detail item* — it parses a single record
+from the page.
 
-### .fetch_page_source(self, url, item, params=None, **kwargs)
+### `api.route(apiPath, sourcePath)`
 
-Fetch html from an url.
+Maps a path on your API to a path on the source site. Placeholders like
+`{page}` are passed through both directions.
 
+```js
+api.route("/posts?page={page}", "/news?p={page}")(Post);
+api.route("/posts", "/news")(Post);
+```
 
-### .get_browser(self, settings, item_with_ajax=False)
+`api.route` may be applied more than once to the same Item. The order decides
+the order the routes are tried in.
 
-Init a PhantomJS instance to the Api instance.
+## `api.run(options)`
 
-### .update_status(self, key)
+Starts the HTTP server and returns it.
 
-Update status of Api instance.
+```js
+api.run({ host: "0.0.0.0", port: 5000 });
+```
 
-### .get_status(self, key)
+Unlike Flask's blocking `run`, this returns as soon as the socket is
+listening; Node keeps the process alive. Options other than `host`, `port` and
+`callback` are passed through to `server.listen`.
 
-Get status of Api instance.
+For production, mount `api.app` (a plain Express app) under whatever you
+already use.
 
-### .set_cache(self, key, value)
+## Asynchrony
 
-Set cache. In Api instance, the value usually in type of `dict`.
+Node has no blocking HTTP call, so `api.fetch(url)` and `api.parseUrl(path)`
+return promises. The request handler awaits them, so nothing changes for
+callers of the HTTP API.
 
-### .get_cache(self, key)
+## Caching
 
-Get cache.
+Two in-memory caches are populated automatically:
 
-### .set_storage(self, key, value)
+- **Page cache** (`api._storage`) — keyed by source URL, stores raw HTML.
+- **Result cache** (`api._cache`) — keyed by API path, stores parsed JSON.
 
-Set storage.In Api instance, the value is usually a HTML.
-
-### .get_storage(self, key)
-
-Get storage.
-
-### .parse_item(self,  html, item)
-
-Parse items from HTML.
-
-
+Both live for the lifetime of the process. Restart to clear.

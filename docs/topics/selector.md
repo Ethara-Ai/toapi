@@ -1,57 +1,61 @@
-Selector fields is used to parse field values from HTML. There are three selectors right now:
+# Selectors
 
-- XPath
-- Css
-- Regex
+`toapi` doesn't ship its own selectors — `toapi/htmlparsing` is a port of the
+[`htmlparsing`](https://pypi.org/project/htmlparsing/) package the Python
+version depends on. Import them directly:
 
-## Core arguments
-
-Each Selector field class constructor takes at least these arguments.  Some Field classes take additional, field-specific arguments, but the following should always be accepted:
-
-### `rule`
-
-The arguments `rule` is the rule of selector which maybe a xpath expression or a css select expression or a regex expression.
- 
-## XPath Selector
-
-The rule argument is xpath expression.
-
-```python
-from toapi import XPath
-
-field = XPath('//a[@class="user"]/text()')
+```js
+import { Attr, Text } from "toapi/htmlparsing";
 ```
 
-**Signature:** `XPath(rule)`
+## `new Text(css)`
 
----
+Extracts the text content of the first element matching `css`.
 
-## Css Selector
-
-The rule argument is css select expression.
-
-```python
-from toapi import Css
-
-field = Css('a.user', attr='href')
+```js
+static title = new Text(".titleline > a");
 ```
 
-**Signature:** `Css(rule, attr=None)`
+## `new Attr(css, name)`
 
-- `attr` Css select expression can't determine which part ot parse. We need the `attr` argument for that.
+Extracts the value of the `name` attribute on the first element matching
+`css`.
 
----
-
-## Regex Selector
-
-The rule argument regex expression.
-
-```python
-from toapi import Regex
-
-field = Regex('\d{18}')
+```js
+static url = new Attr(".titleline > a", "href");
+static image = new Attr("img.thumbnail", "src");
 ```
 
-**Signature:** `Regex(rule)`
+## Other selectors
 
----
+- **`new HTML(css)`** — the markup of the first match, its own tag included.
+- **`new Markdown(css)`** — the first match converted to Markdown.
+- **`new Parse(css, template, many)`** — values read out of the markup with a
+  `parse` template.
+
+## Missing matches raise
+
+A selector that matches nothing throws, and so does `Attr` when the element
+exists but the attribute doesn't. The request handler turns that into a 500 —
+the same failure the Python version produces from `IndexError` and `KeyError`.
+This is deliberate: a typo'd selector fails loudly instead of quietly
+returning null.
+
+## Choosing selectors
+
+Selectors are plain CSS, so anything that works in your browser's DevTools
+works here. A few tips:
+
+- **Inspect first.** Open the source page in DevTools and right-click → *Copy
+  selector* to get a starting point.
+- **Be specific.** Class names like `.title` are often reused; combine with
+  parent selectors (`.story .title`) for stability.
+- **Watch for SSR vs JS.** If the data only appears after JavaScript runs,
+  CSS selectors won't see it — pass `browser` to `Api` to render with a real
+  browser.
+
+## Cleaning vs selecting
+
+Selectors only *find* values. To transform them (URL rewriting, type casting,
+normalizing whitespace), use a `clean_<field>` method on the Item — see
+[Item](item.md).
